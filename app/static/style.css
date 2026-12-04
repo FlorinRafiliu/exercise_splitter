@@ -197,6 +197,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .box.given.picked { border-color: var(--pick); }
 .box.given.picked .chip { background: var(--pick); }
 .chip .given-note { font-size: 10px; font-weight: 500; opacity: .95; }
+/* Exams / folders whose exercises were all given to the selected student */
+.exam-item.done .name, .tree-folder.done .name { color: var(--muted); }
+.exam-item.done .dot, .tree-folder.done .folder-icon { opacity: .45; }
+.done-badge { background: var(--pick-soft) !important; color: var(--pick) !important; font-weight: 600; }
+.hide-done { display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; font-size: 12px; cursor: pointer; }
+.hide-done:has(input:disabled) { opacity: .5; cursor: default; }
+.hidden-note { padding: 6px 10px; }
 .given-badge { margin-left: auto; font-size: 11px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0 6px; flex: none; }
 .bitem .given-tag { font-size: 11px; color: var(--check); margin: -2px 0 6px; }
 

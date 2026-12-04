@@ -192,34 +192,66 @@ async function loadLibrary() {
   }
 }
 
+// How much of an exam the selected student has received.
+// null when no student is selected or the exam was never opened (exercises unknown).
+function examProgress(x) {
+  if (!state.studentId || !x.labels || !x.labels.length) return null;
+  const given = x.labels.filter((l) => state.given.has(givenKey(x.id, l))).length;
+  return { given, total: x.labels.length, done: given === x.labels.length };
+}
+
+function loadHideDone() {
+  try { return localStorage.getItem("bac.hideDone") === "1"; } catch { return false; }
+}
+function saveHideDone(on) {
+  try { localStorage.setItem("bac.hideDone", on ? "1" : "0"); } catch { /* private mode */ }
+}
+
 function renderLibrary() {
   const q = $("filter").value.trim().toLowerCase();
+  const hideBox = $("hideDone");
+  hideBox.disabled = !state.studentId;
+  $("hideDoneLabel").title = state.studentId
+    ? `Hide exams whose exercises were all given to ${currentStudentName()}`
+    : "Choose a student first";
+  const hideDone = hideBox.checked && Boolean(state.studentId);
+
   const nav = $("examList");
   nav.replaceChildren();
-  const shown = state.exams.filter((x) =>
+  const matching = state.exams.filter((x) =>
     !q || (x.title + " " + x.rel_path).toLowerCase().includes(q));
+  const shown = hideDone ? matching.filter((x) => !(examProgress(x) || {}).done) : matching;
+  const hidden = matching.length - shown.length;
   if (!shown.length) {
-    nav.append(el("p", { class: "muted small", style: "padding: 8px" },
-      state.exams.length ? "No exam matches the filter." : "No PDF files in this folder."));
+    const msg = !state.exams.length ? "No PDF files in this folder."
+      : hidden ? `All ${hidden} matching exam${hidden > 1 ? "s are" : " is"} finished for ${currentStudentName()}.`
+      : "No exam matches the filter.";
+    nav.append(el("p", { class: "muted small", style: "padding: 8px" }, msg));
     return;
   }
   // While filtering, every folder with a match is shown open.
   nav.append(renderTreeNode(buildTree(shown), 0, Boolean(q)));
+  if (hidden) {
+    nav.append(el("p", { class: "muted small hidden-note" },
+      `${hidden} finished exam${hidden > 1 ? "s" : ""} hidden.`));
+  }
 }
 
 // ---- folder tree
-// node = { name, path, exams: [], folders: Map<name, node>, count }
+// node = { name, path, exams: [], folders: Map<name, node>, count, done }
 function buildTree(exams) {
-  const root = { name: "", path: "", exams: [], folders: new Map(), count: 0 };
+  const mk = (name, path) => ({ name, path, exams: [], folders: new Map(), count: 0, done: 0 });
+  const root = mk("", "");
   for (const x of exams) {
+    const done = (examProgress(x) || {}).done ? 1 : 0;
     let node = root;
-    node.count++;
+    node.count++; node.done += done;
     if (x.folder) {
       for (const part of x.folder.split("/")) {
         const path = node.path ? `${node.path}/${part}` : part;
-        if (!node.folders.has(part)) node.folders.set(part, { name: part, path, exams: [], folders: new Map(), count: 0 });
+        if (!node.folders.has(part)) node.folders.set(part, mk(part, path));
         node = node.folders.get(part);
-        node.count++;
+        node.count++; node.done += done;
       }
     }
     node.exams.push(x);
@@ -231,31 +263,41 @@ const INDENT = 14; // px per level
 
 function renderTreeNode(node, depth, forceOpen) {
   const frag = document.createDocumentFragment();
+  const who = currentStudentName();
   // Files of this folder first, then its sub-folders.
   const exams = [...node.exams].sort((a, b) => a.rel_path.localeCompare(b.rel_path, undefined, { numeric: true }));
-  const givenPerExam = new Map();
-  for (const g of state.given.values()) givenPerExam.set(g.exam_id, (givenPerExam.get(g.exam_id) || 0) + 1);
   for (const x of exams) {
     const cur = state.exam && state.exam.id === x.id;
-    const n = givenPerExam.get(x.id) || 0;
+    const p = examProgress(x);
+    let badge = null;
+    if (p && p.done) {
+      badge = el("span", { class: "given-badge done-badge", title: `All ${p.total} exercises given to ${who}` }, "✓ Done");
+    } else if (p && p.given) {
+      badge = el("span", { class: "given-badge", title: `${p.given} of ${p.total} exercises given to ${who}` }, `✓${p.given}/${p.total}`);
+    }
     frag.append(el("button", {
-      class: "exam-item" + (cur ? " current" : ""), title: x.rel_path,
+      class: "exam-item" + (cur ? " current" : "") + (p && p.done ? " done" : ""), title: x.rel_path,
       style: `padding-left: ${8 + depth * INDENT + 16}px`,
       onclick: () => openExam(x.id),
-    }, el("i", { class: "dot " + x.status }), el("span", { class: "name" }, x.title),
-       n ? el("span", { class: "given-badge", title: `${n} exercise${n > 1 ? "s" : ""} from this exam already given to ${currentStudentName()}` }, `✓${n}`) : null));
+    }, el("i", { class: "dot " + x.status }), el("span", { class: "name" }, x.title), badge));
   }
   const folders = [...node.folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   for (const f of folders) {
     const open = forceOpen || isFolderOpen(f.path);
+    const allDone = state.studentId && f.done === f.count;
+    const countText = state.studentId && f.done ? `${f.done}/${f.count}` : String(f.count);
+    const countTitle = state.studentId
+      ? `${f.done} of ${f.count} exams finished for ${who}`
+      : `${f.count} exam${f.count > 1 ? "s" : ""}`;
     frag.append(el("button", {
-      class: "tree-folder", title: f.path, "aria-expanded": String(open),
+      class: "tree-folder" + (allDone ? " done" : ""), title: f.path, "aria-expanded": String(open),
       style: `padding-left: ${8 + depth * INDENT}px`,
       onclick: () => { setFolderOpen(f.path, !open); renderLibrary(); },
     }, el("span", { class: "caret" }, open ? "▾" : "▸"),
        el("span", { class: "folder-icon", "aria-hidden": "true" }, "📁"),
        el("span", { class: "name" }, f.name),
-       el("span", { class: "folder-count" }, String(f.count))));
+       el("span", { class: "folder-count" + (allDone ? " done-badge" : ""), title: countTitle },
+         allDone ? `✓ ${countText}` : countText)));
     if (open) {
       const kids = el("div", { class: "tree-children", role: "group" });
       kids.append(renderTreeNode(f, depth + 1, forceOpen));
@@ -297,7 +339,10 @@ async function openExam(id, scrollToLabel) {
     if (scrollToLabel) setTimeout(() => scrollToExercise(scrollToLabel), 300);
     // its status may have changed from "new"
     const row = state.exams.find((x) => x.id === id);
-    if (row) row.status = exam.edited ? "edited" : exam.needs_check ? "check" : "ok";
+    if (row) {
+      row.status = exam.edited ? "edited" : exam.needs_check ? "check" : "ok";
+      row.labels = exam.exercises.map((e) => e.label);
+    }
     revealExam(id);
     renderLibrary();
   } catch (e) {
@@ -562,7 +607,7 @@ function save() {
         setExam(state.exam);
       }
       const row = state.exams.find((x) => x.id === exam.id);
-      if (row) { row.status = "edited"; renderLibrary(); }
+      if (row) { row.status = "edited"; row.labels = fresh.exercises.map((e) => e.label); renderLibrary(); }
     } catch (e) {
       toast("Could not save: " + e.message, 5000);
     }
@@ -768,6 +813,8 @@ async function showHistory(s) {
 
 // ---------------------------------------------------------------- wiring
 function wire() {
+  $("hideDone").checked = loadHideDone();
+  $("hideDone").addEventListener("change", (e) => { saveHideDone(e.target.checked); renderLibrary(); });
   $("studentSelect").addEventListener("change", (e) => selectStudent(Number(e.target.value) || null));
   $("manageStudents").addEventListener("click", openStudents);
   $("studentsClose").addEventListener("click", () => $("studentsDlg").close());
@@ -784,7 +831,11 @@ function wire() {
       const exam = await api("POST", `/api/exams/${state.exam.id}/reset`);
       setExam(exam); renderPages();
       const row = state.exams.find((x) => x.id === exam.id);
-      if (row) { row.status = exam.needs_check ? "check" : "ok"; renderLibrary(); }
+      if (row) {
+        row.status = exam.needs_check ? "check" : "ok";
+        row.labels = exam.exercises.map((e) => e.label);
+        renderLibrary();
+      }
     } catch (e) { toast(e.message, 4000); }
   });
   $("clearBasket").addEventListener("click", () => {

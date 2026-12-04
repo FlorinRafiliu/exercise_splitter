@@ -22,8 +22,10 @@ Requires Python 3.11+ (tick "Add python.exe to PATH" when installing).
 3. **For** (above the homework list): choose the student. *Students…* adds,
    renames or deletes students and shows each one's homework history.
    With a student chosen, exercises they already received are shaded gray
-   ("Given 04.12.2026") and the exam list shows how many (✓3). Deleting a
-   homework from the history removes its gray marks.
+   ("Given 04.12.2026") and the exam list shows how many (✓3/10). An exam
+   whose exercises were all given is dimmed with "✓ Done" (folders too, once
+   all their exams are done); tick *Hide finished exams* to hide them.
+   Deleting a homework from the history removes its gray marks.
 4. **Create PDF…** (needs a student) puts the list into one A4 PDF (optional title on top),
    as *Exercițiul 1, 2, …* in the list's order, then opens it. Exercises are
    never split across two pages, and stay sharp at any zoom.

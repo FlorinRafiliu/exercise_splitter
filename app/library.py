@@ -130,13 +130,16 @@ class Library:
         out = []
         for rel in found:
             r = rows[rel]
-            status = "new"
+            status, labels = "new", None
             if r["split_json"]:
-                status = "edited" if r["edited"] else (
-                    "check" if json.loads(r["split_json"]).get("needs_check") else "ok")
+                data = json.loads(r["split_json"])
+                status = "edited" if r["edited"] else ("check" if data.get("needs_check") else "ok")
+                labels = [e["label"] for e in data.get("exercises", [])]
             folder = str(Path(rel).parent.as_posix())
+            # labels: the exam's exercises (None until it has been opened once),
+            # used to tell when a student has received all of them.
             out.append({"id": r["id"], "rel_path": rel, "folder": "" if folder == "." else folder,
-                        "status": status, **display_name(rel)})
+                        "status": status, "labels": labels, **display_name(rel)})
         return out
 
     def path_of(self, exam_id: int) -> Path:
