@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bac Exercise Splitter</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Bac Exercise Splitter</div>
+    <div class="libpath">
+      <span class="muted">Exams folder:</span>
+      <span id="libDir" class="path"></span>
+      <button id="changeLib" class="link">Change</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Library -->
+    <aside class="col library">
+      <div class="col-head">
+        <h2>Exams</h2>
+        <button id="refresh" class="icon" title="Rescan folder" aria-label="Rescan folder">⟳</button>
+      </div>
+      <input id="filter" type="search" placeholder="Filter: 2025, mate-info, V09…" autocomplete="off">
+      <div class="legend">
+        <span><i class="dot ok"></i>split</span>
+        <span><i class="dot check"></i>please check</span>
+        <span><i class="dot edited"></i>corrected</span>
+        <span><i class="dot new"></i>not opened</span>
+      </div>
+      <nav id="examList" class="exam-list"></nav>
+    </aside>
+
+    <!-- Exam view -->
+    <section class="col viewer">
+      <div class="col-head viewer-head">
+        <div>
+          <h2 id="examTitle">Choose an exam on the left</h2>
+          <div id="examSub" class="muted small"></div>
+        </div>
+        <div class="tools" id="tools" hidden>
+          <button id="editToggle" class="btn">Edit boxes</button>
+          <button id="addBox" class="btn" hidden>+ Add box</button>
+          <button id="resetSplit" class="btn ghost" hidden>Reset to automatic</button>
+        </div>
+      </div>
+      <div id="warnings" class="warnings" hidden></div>
+      <div id="hint" class="hint" hidden></div>
+      <div id="pages" class="pages">
+        <div class="empty">
+          <p>Open an exam to see it split into exercises.</p>
+          <p class="muted">Click an exercise to add it to the homework list.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Homework basket -->
+    <aside class="col basket">
+      <div class="col-head">
+        <h2>Homework <span id="basketCount" class="count">0</span></h2>
+        <button id="clearBasket" class="link" hidden>Clear</button>
+      </div>
+      <ol id="basketList" class="basket-list"></ol>
+      <p id="basketEmpty" class="muted small basket-empty">No exercises yet. Click a box on an exam page to add it here. You can mix exercises from different exams.</p>
+      <div class="basket-foot">
+        <button id="exportBtn" class="btn primary wide" disabled>Create PDF…</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Export dialog -->
+  <dialog id="exportDlg">
+    <form method="dialog" id="exportForm">
+      <h3>Export homework</h3>
+      <p class="muted small" id="exportSummary"></p>
+      <label class="field">
+        <span>Title at the top <span class="muted">(optional)</span></span>
+        <input id="exportTitle" type="text" placeholder="e.g. Temă – Clasa a XII-a B" maxlength="120">
+      </label>
+      <label class="field">
+        <span>Save as</span>
+        <div class="row">
+          <input id="exportFile" type="text" spellcheck="false" required>
+          <button type="button" id="browseBtn" class="btn">Browse…</button>
+        </div>
+      </label>
+      <p id="exportError" class="error" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" id="exportCancel" class="btn ghost">Cancel</button>
+        <button type="submit" id="exportGo" class="btn primary">Create PDF</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Library folder dialog -->
+  <dialog id="libDlg">
+    <form method="dialog" id="libForm">
+      <h3>Exams folder</h3>
+      <p class="muted small">The folder that holds your exam PDFs. Sub-folders are included.</p>
+      <label class="field">
+        <span>Folder</span>
+        <div class="row">
+          <input id="libFolder" type="text" spellcheck="false" required>
+          <button type="button" id="libBrowse" class="btn">Browse…</button>
+        </div>
+      </label>
+      <p id="libError" class="error" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" id="libCancel" class="btn ghost">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
