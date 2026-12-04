@@ -62,9 +62,15 @@
         <h2>Homework <span id="basketCount" class="count">0</span></h2>
         <button id="clearBasket" class="link" hidden>Clear</button>
       </div>
+      <div class="student-bar">
+        <label for="studentSelect">For</label>
+        <select id="studentSelect"></select>
+        <button id="manageStudents" class="btn small-btn" title="Add, rename or delete students and see their homework">Students…</button>
+      </div>
       <ol id="basketList" class="basket-list"></ol>
       <p id="basketEmpty" class="muted small basket-empty">No exercises yet. Click a box on an exam page to add it here. You can mix exercises from different exams.</p>
       <div class="basket-foot">
+        <p id="exportHint" class="muted small export-hint" hidden></p>
         <button id="exportBtn" class="btn primary wide" disabled>Create PDF…</button>
       </div>
     </aside>
@@ -112,6 +118,27 @@
         <button type="submit" class="btn primary">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Students dialog -->
+  <dialog id="studentsDlg" class="wide-dlg">
+    <div class="dlg-head">
+      <h3 id="studentsTitle">Students</h3>
+      <button type="button" id="studentsClose" class="icon" aria-label="Close">✕</button>
+    </div>
+    <div id="studentsMain">
+      <form id="addStudentForm" class="row add-student">
+        <input id="newStudent" type="text" placeholder="New student's name" maxlength="80" autocomplete="off">
+        <button type="submit" class="btn primary">Add</button>
+      </form>
+      <p id="studentsError" class="error" hidden></p>
+      <ul id="studentsList" class="students-list"></ul>
+    </div>
+    <div id="historyView" hidden>
+      <button type="button" id="historyBack" class="link">← All students</button>
+      <p class="muted small">Deleting a homework here removes its gray marks; the PDF file itself is not touched.</p>
+      <ul id="historyList" class="history-list"></ul>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden></div>

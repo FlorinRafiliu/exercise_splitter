@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .library import Library
 from .server import serve
+from .students import Students
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -20,8 +21,9 @@ def main() -> None:
     args = ap.parse_args()
 
     lib = Library(args.data, default_library=ROOT / "samples")
+    students = Students(lib)
     try:
-        httpd = serve(lib, args.port)
+        httpd = serve(lib, students, args.port)
     except OSError:
         url = f"http://127.0.0.1:{args.port}/"
         print(f"The app already seems to be running. Opening {url}")

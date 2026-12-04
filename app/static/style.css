@@ -16,6 +16,9 @@
   --check: #e0a020;
   --edited: #2f5bd3;
   --new: #b7b4ad;
+  --given: rgba(110, 110, 110, 0.38);
+  --given-hover: rgba(110, 110, 110, 0.48);
+  --given-line: #7a7a7a;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
   --radius: 8px;
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -38,6 +41,7 @@
     --warn-line: #8a6a22;
     --error: #ff7b6e;
     --new: #5b5d63;
+    --given-line: #8d8d8d;
   }
 }
 
@@ -177,6 +181,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bitem-actions button:hover { border-color: var(--line); color: var(--text); }
 .bitem img { display: block; width: 100%; background: #fff; border-radius: 3px; border: 1px solid var(--line); cursor: pointer; }
 .basket-foot { padding: 12px 14px; border-top: 1px solid var(--line); }
+
+/* Student selector */
+.student-bar { display: flex; align-items: center; gap: 6px; padding: 0 14px 10px; }
+.student-bar label { font-weight: 600; font-size: 13px; }
+.student-bar select { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.student-bar select.unset { border-color: var(--check); }
+.small-btn { padding: 5px 8px; font-size: 12px; }
+.export-hint { margin: 0 0 8px; text-align: center; }
+
+/* Already given to the selected student */
+.box.given { background: var(--given); border-color: var(--given-line); }
+.box.given:hover { background: var(--given-hover); }
+.box.given .chip { background: var(--given-line); }
+.box.given.picked { border-color: var(--pick); }
+.box.given.picked .chip { background: var(--pick); }
+.chip .given-note { font-size: 10px; font-weight: 500; opacity: .95; }
+.given-badge { margin-left: auto; font-size: 11px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0 6px; flex: none; }
+.bitem .given-tag { font-size: 11px; color: var(--check); margin: -2px 0 6px; }
+
+/* Students dialog */
+.wide-dlg { width: min(620px, calc(100vw - 32px)); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.add-student { margin-bottom: 10px; }
+.add-student input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.students-list, .history-list { list-style: none; margin: 0; padding: 0; max-height: 55vh; overflow: auto; }
+.students-list li, .history-list li { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.students-list .sname { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.students-list .smeta { font-size: 12px; color: var(--muted); }
+.history-list li { align-items: flex-start; }
+.history-list .hmain { flex: 1; min-width: 0; }
+.history-list .htitle { font-weight: 600; }
+.history-list .hitems { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.history-list .hfile { font-size: 11px; color: var(--muted); font-family: Consolas, ui-monospace, monospace; overflow-wrap: anywhere; }
+.btn.danger:hover { border-color: var(--error); color: var(--error); }
+.empty-note { padding: 12px 4px; color: var(--muted); font-size: 13px; }
 
 /* Dialogs */
 dialog { border: 1px solid var(--line); border-radius: 10px; padding: 20px; width: min(520px, calc(100vw - 32px)); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }

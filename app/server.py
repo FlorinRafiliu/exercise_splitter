@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .library import Library
 from .render import build_homework_pdf, render_exercise, render_page_png
+from .students import Students
 
 STATIC = Path(__file__).parent / "static"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -115,7 +116,7 @@ def export_homework(lib: Library, file: str, items: list[dict], title: str, over
     return target
 
 
-def make_handler(lib: Library):
+def make_handler(lib: Library, students: Students):
     pages = _Cache(120)
     thumbs = _Cache(300)
 
@@ -171,6 +172,9 @@ def make_handler(lib: Library):
 
         def do_POST(self):
             self._dispatch("POST")
+
+        def do_DELETE(self):
+            self._dispatch("DELETE")
 
         def do_PUT(self):
             self._dispatch("PUT")
@@ -238,24 +242,54 @@ def make_handler(lib: Library):
                     raise ApiError(501, f"File picker unavailable ({e}). Type the path instead.")
                 return self._json({"path": chosen})
 
+            # ---- students and their homework history
+            if parts == ["students"]:
+                if method == "GET":
+                    return self._json({"students": students.list()})
+                if method == "POST":
+                    return self._json(students.create(self._body().get("name", "")))
+            if len(parts) >= 2 and parts[0] == "students":
+                sid = int(parts[1])
+                if len(parts) == 2 and method == "PUT":
+                    students.rename(sid, self._body().get("name", ""))
+                    return self._json({"ok": True})
+                if len(parts) == 2 and method == "DELETE":
+                    students.delete(sid)
+                    return self._json({"ok": True})
+                if parts[2:] == ["history"] and method == "GET":
+                    return self._json({"history": students.history(sid)})
+                if parts[2:] == ["given"] and method == "GET":
+                    return self._json({"given": students.given(sid)})
+            if len(parts) == 2 and parts[0] == "assignments" and method == "DELETE":
+                students.delete_assignment(int(parts[1]))
+                return self._json({"ok": True})
+
             if parts == ["export"] and method == "POST":
                 body = self._body()
-                target = export_homework(lib, str(body.get("file", "")).strip(), body.get("items", []),
-                                         str(body.get("title", "")), bool(body.get("overwrite")))
+                try:
+                    student_id = int(body.get("student_id"))
+                    students.name_of(student_id)
+                except (TypeError, ValueError, KeyError):
+                    raise ApiError(400, "Choose the student this homework is for.")
+                items = body.get("items", [])
+                title = str(body.get("title", ""))
+                target = export_homework(lib, str(body.get("file", "")).strip(), items,
+                                         title, bool(body.get("overwrite")))
+                aid = students.record(student_id, items, title.strip(), str(target))
                 lib.set_setting("last_export_dir", str(target.parent))
                 if body.get("open_file", True) and hasattr(os, "startfile"):
                     try:
                         os.startfile(target)  # type: ignore[attr-defined]
                     except OSError:
                         pass
-                return self._json({"file": str(target)})
+                return self._json({"file": str(target), "assignment_id": aid})
 
             raise ApiError(404, "Not found")
 
     return Handler
 
 
-def serve(lib: Library, port: int) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(lib))
+def serve(lib: Library, students: Students, port: int) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(lib, students))
     httpd.daemon_threads = True
     return httpd

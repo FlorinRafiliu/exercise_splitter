@@ -10,6 +10,12 @@ from app.splitter import split_pdf
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 
+
+def sample(name: str) -> Path:
+    """A sample exam by file name, wherever it sits under samples/."""
+    found = next(SAMPLES.rglob(name), None)
+    return found if found else SAMPLES / name
+
 STANDARD = [f"I.{n}" for n in range(1, 7)] + ["II.1", "II.2", "III.1", "III.2"]
 PEDAGOGIC = [f"{s}.{n}" for s in ("I", "II", "III") for n in range(1, 7)]
 
@@ -24,7 +30,7 @@ EXPECTED = {
 class SplitterTest(unittest.TestCase):
     def test_samples(self):
         for name, (labels, stems) in EXPECTED.items():
-            path = SAMPLES / name
+            path = sample(name)
             if not path.exists():
                 self.skipTest(f"missing sample {name}")
             with self.subTest(exam=name):
@@ -50,14 +56,14 @@ class SplitterTest(unittest.TestCase):
 
     def test_page_break(self):
         # In the 2025 paper, III.2 is the only exercise on page 2.
-        r = split_pdf(str(SAMPLES / "2025_E_c_Matematica_S2_M_mate-info_Subiect_09_LRO.pdf"))
+        r = split_pdf(str(sample("2025_E_c_Matematica_S2_M_mate-info_Subiect_09_LRO.pdf")))
         last = r.exercises[-1]
         self.assertEqual(last.label, "III.2")
         self.assertEqual([p.page for p in last.pieces], [1])
 
     def test_part_c_kept(self):
         # Regression: II.2 c) sits right above "SUBIECTUL al III-lea" and was once cut off.
-        r = split_pdf(str(SAMPLES / "2020_E_c_Matematica_S2_M_tehnologic_Subiect_03_LRO.pdf"))
+        r = split_pdf(str(sample("2020_E_c_Matematica_S2_M_tehnologic_Subiect_03_LRO.pdf")))
         ii2 = next(e for e in r.exercises if e.label == "II.2")
         self.assertGreater(ii2.pieces[-1].y1, 510)
 
@@ -70,7 +76,7 @@ class HomeworkPdfTest(unittest.TestCase):
 
         from app.render import build_homework_pdf
 
-        path = str(SAMPLES / "2025_E_c_Matematica_S2_M_mate-info_Subiect_09_LRO.pdf")
+        path = str(sample("2025_E_c_Matematica_S2_M_mate-info_Subiect_09_LRO.pdf"))
         r = split_pdf(path)
         items = [(path, [asdict(p) for p in e.pieces]) for e in r.exercises]  # all 10
         doc = pymupdf.open(stream=build_homework_pdf(items, title="Temă"))

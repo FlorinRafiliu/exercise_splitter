@@ -9,6 +9,9 @@ const state = {
   selected: null,     // {kind: "ex"|"stem", key, idx} in edit mode
   basket: loadBasket(),
   settings: { library_dir: "", export_parent: "" },
+  students: [],                 // [{id, name, homework_count, last_homework}]
+  studentId: loadStudentId(),   // who the homework is for
+  given: new Map(),             // "examId|label" -> {first, last, times} for that student
 };
 
 const $ = (id) => document.getElementById(id);
@@ -61,10 +64,79 @@ function toggleBasket(label) {
   const ex = state.exam;
   const i = basketIndex(ex.id, label);
   if (i >= 0) state.basket.splice(i, 1);
-  else state.basket.push({ exam_id: ex.id, label, exam: ex.short || ex.title, rev: ex.rev });
+  else {
+    const g = givenInfo(ex.id, label);
+    if (g && !confirm(`${currentStudentName()} already received ${label} on ${fmtDate(g.last)}` +
+                      `${g.times > 1 ? ` (${g.times} times)` : ""}.\nAdd it again?`)) return;
+    state.basket.push({ exam_id: ex.id, label, exam: ex.short || ex.title, rev: ex.rev });
+  }
   saveBasket();
   renderBasket();
   renderBoxes();
+}
+
+// ---------------------------------------------------------------- students
+function loadStudentId() {
+  try { return Number(localStorage.getItem("bac.student")) || null; } catch { return null; }
+}
+function saveStudentId() {
+  try { localStorage.setItem("bac.student", state.studentId ? String(state.studentId) : ""); } catch { /* private mode */ }
+}
+function currentStudentName() {
+  const s = state.students.find((x) => x.id === state.studentId);
+  return s ? s.name : "";
+}
+const givenKey = (examId, label) => `${examId}|${label}`;
+const givenInfo = (examId, label) => state.given.get(givenKey(examId, label)) || null;
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const [d] = iso.split("T");
+  const [y, m, day] = d.split("-");
+  return `${day}.${m}.${y}`;
+}
+
+async function loadStudents() {
+  try {
+    state.students = (await api("GET", "/api/students")).students;
+  } catch (e) {
+    toast("Could not load students: " + e.message, 4000);
+  }
+  if (state.studentId && !state.students.some((s) => s.id === state.studentId)) {
+    state.studentId = null;
+    saveStudentId();
+  }
+  renderStudentSelect();
+}
+
+function renderStudentSelect() {
+  const sel = $("studentSelect");
+  sel.replaceChildren(el("option", { value: "" }, state.students.length ? "— choose a student —" : "— add a student first —"));
+  for (const s of state.students) sel.append(el("option", { value: String(s.id) }, s.name));
+  sel.value = state.studentId ? String(state.studentId) : "";
+  sel.classList.toggle("unset", !state.studentId);
+}
+
+async function loadGiven() {
+  state.given = new Map();
+  if (state.studentId) {
+    try {
+      const res = await api("GET", `/api/students/${state.studentId}/given`);
+      for (const g of res.given) state.given.set(givenKey(g.exam_id, g.label), g);
+    } catch (e) {
+      toast("Could not load the homework history: " + e.message, 4000);
+    }
+  }
+  renderBoxes();
+  renderBasket();
+  renderLibrary();
+}
+
+async function selectStudent(id) {
+  state.studentId = id || null;
+  saveStudentId();
+  renderStudentSelect();
+  await loadGiven();
 }
 
 function renderBasket() {
@@ -75,6 +147,7 @@ function renderBasket() {
     const img = el("img", { src, alt: `${b.exam} ${b.label}`, title: "Show in exam", loading: "lazy" });
     img.addEventListener("error", () => item.classList.add("missing"));
     img.addEventListener("click", () => openExam(b.exam_id, b.label));
+    const g = givenInfo(b.exam_id, b.label);
     const item = el("li", { class: "bitem" },
       el("div", { class: "bitem-head" },
         el("div", { class: "bitem-title" }, el("b", {}, b.label), "  ", el("span", { class: "muted" }, b.exam)),
@@ -83,13 +156,17 @@ function renderBasket() {
           el("button", { title: "Move down", "aria-label": "Move down", onclick: () => moveItem(i, 1) }, "↓"),
           el("button", { title: "Remove", "aria-label": "Remove", onclick: () => removeItem(i) }, "✕"),
         )),
+      g ? el("div", { class: "given-tag" }, `Already given to ${currentStudentName()} on ${fmtDate(g.last)}`) : null,
       img);
     list.append(item);
   });
   $("basketCount").textContent = state.basket.length;
   $("basketEmpty").hidden = state.basket.length > 0;
   $("clearBasket").hidden = state.basket.length === 0;
-  $("exportBtn").disabled = state.basket.length === 0;
+  const needStudent = state.basket.length > 0 && !state.studentId;
+  $("exportBtn").disabled = state.basket.length === 0 || !state.studentId;
+  $("exportHint").hidden = !needStudent;
+  $("exportHint").textContent = "Choose who this homework is for (above).";
 }
 function moveItem(i, d) {
   const j = i + d;
@@ -156,13 +233,17 @@ function renderTreeNode(node, depth, forceOpen) {
   const frag = document.createDocumentFragment();
   // Files of this folder first, then its sub-folders.
   const exams = [...node.exams].sort((a, b) => a.rel_path.localeCompare(b.rel_path, undefined, { numeric: true }));
+  const givenPerExam = new Map();
+  for (const g of state.given.values()) givenPerExam.set(g.exam_id, (givenPerExam.get(g.exam_id) || 0) + 1);
   for (const x of exams) {
     const cur = state.exam && state.exam.id === x.id;
+    const n = givenPerExam.get(x.id) || 0;
     frag.append(el("button", {
       class: "exam-item" + (cur ? " current" : ""), title: x.rel_path,
       style: `padding-left: ${8 + depth * INDENT + 16}px`,
       onclick: () => openExam(x.id),
-    }, el("i", { class: "dot " + x.status }), el("span", { class: "name" }, x.title)));
+    }, el("i", { class: "dot " + x.status }), el("span", { class: "name" }, x.title),
+       n ? el("span", { class: "given-badge", title: `${n} exercise${n > 1 ? "s" : ""} from this exam already given to ${currentStudentName()}` }, `✓${n}`) : null));
   }
   const folders = [...node.folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   for (const f of folders) {
@@ -273,12 +354,16 @@ function renderBoxes() {
     const ov = overlays[piece.page];
     if (!ov) return;
     const picked = kind === "ex" && basketIndex(state.exam.id, key) >= 0;
+    const given = kind === "ex" ? givenInfo(state.exam.id, key) : null;
     const sel = state.selected && state.selected.kind === kind && state.selected.key === key && state.selected.idx === idx;
-    const box = el("div", { class: `box ${kind === "stem" ? "stem" : ""} ${picked ? "picked" : ""} ${sel ? "selected" : ""}` });
+    const box = el("div", { class: `box ${kind === "stem" ? "stem" : ""} ${picked ? "picked" : ""} ${given ? "given" : ""} ${sel ? "selected" : ""}` });
     box.dataset.kind = kind; box.dataset.key = key; box.dataset.idx = idx;
     position(box, piece);
     const row1 = el("span", { class: "row1" }, chipText);
-    const chip = el("div", { class: "chip" }, row1, pickText ? el("span", { class: "pick" }, pickText) : null);
+    const givenNote = given
+      ? el("span", { class: "given-note" }, `Given ${fmtDate(given.last)}${given.times > 1 ? ` ·${given.times}×` : ""}`)
+      : null;
+    const chip = el("div", { class: "chip" }, row1, givenNote, pickText ? el("span", { class: "pick" }, pickText) : null);
     if (state.editing) {
       chip.title = "Double-click to rename";
       chip.addEventListener("dblclick", (e) => { e.stopPropagation(); renameBox(kind, key); });
@@ -292,7 +377,8 @@ function renderBoxes() {
       }
       box.addEventListener("pointerdown", (e) => startDrag(e, kind, key, idx, "move"));
     } else if (kind === "ex") {
-      box.title = picked ? "Click to remove from homework" : "Click to add to homework";
+      box.title = (given ? `Already given to ${currentStudentName()} on ${fmtDate(given.last)}. ` : "") +
+                  (picked ? "Click to remove from homework" : "Click to add to homework");
       box.addEventListener("click", () => toggleBasket(key));
     } else {
       box.title = `Shared text of Subiectul ${key}: exported above each of its exercises`;
@@ -504,10 +590,11 @@ function setDrawing(on) {
 }
 
 // ---------------------------------------------------------------- export
-function todayFolderName() {
+function defaultFileName() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, "0");
-  return `Tema_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const who = currentStudentName().replace(/[\\/:*?"<>|]+/g, "").trim().replace(/\s+/g, "_");
+  return `Tema_${who ? who + "_" : ""}${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.pdf`;
 }
 
 function joinPath(parent, name) {
@@ -516,11 +603,15 @@ function joinPath(parent, name) {
 }
 
 function openExport() {
+  if (!state.studentId) { toast("Choose who this homework is for first."); return; }
   $("exportError").hidden = true;
   const n = state.basket.length;
-  $("exportSummary").textContent =
-    `${n} exercise${n > 1 ? "s" : ""} will be put into one PDF, as Exercițiul 1, 2, … in the order of the list.`;
-  if (!$("exportFile").value) $("exportFile").value = joinPath(state.settings.export_parent, todayFolderName() + ".pdf");
+  const again = state.basket.filter((b) => givenInfo(b.exam_id, b.label)).length;
+  $("exportSummary").replaceChildren(
+    "For ", el("b", {}, currentStudentName()), `: ${n} exercise${n > 1 ? "s" : ""} in one PDF, as Exercițiul 1, 2, … in the order of the list.`,
+    again ? el("span", { class: "given-tag", style: "display:block;margin-top:4px" },
+      `${again} of them ${again > 1 ? "were" : "was"} already given to this student before.`) : "");
+  $("exportFile").value = joinPath(state.settings.export_parent, defaultFileName());
   $("exportDlg").showModal();
 }
 
@@ -531,13 +622,13 @@ async function doExport(overwrite = false) {
   try {
     const file = $("exportFile").value.trim();
     const res = await api("POST", "/api/export", {
-      file, overwrite, title: $("exportTitle").value,
+      file, overwrite, title: $("exportTitle").value, student_id: state.studentId,
       items: state.basket.map((b) => ({ exam_id: b.exam_id, label: b.label })),
     });
     $("exportDlg").close();
     state.settings.export_parent = res.file.replace(/[\\/][^\\/]+$/, "");
-    $("exportFile").value = "";
-    toast(`Saved ${res.file}`, 5000);
+    toast(`Saved for ${currentStudentName()}: ${res.file}`, 5000);
+    await Promise.all([loadGiven(), loadStudents()]);
   } catch (e) {
     if (e.status === 409 && e.message.startsWith("exists:")) {
       if (confirm(`${e.message.slice(7)} already exists.\nReplace it?`)) return doExport(true);
@@ -561,8 +652,128 @@ async function browse(inputId, mode = "folder") {
   }
 }
 
+// ---------------------------------------------------------------- students dialog
+function openStudents() {
+  $("studentsError").hidden = true;
+  showStudentList();
+  $("studentsDlg").showModal();
+  $("newStudent").focus();
+}
+
+function studentsError(msg) {
+  $("studentsError").textContent = msg;
+  $("studentsError").hidden = !msg;
+}
+
+function showStudentList() {
+  $("studentsTitle").textContent = "Students";
+  $("studentsMain").hidden = false;
+  $("historyView").hidden = true;
+  const ul = $("studentsList");
+  ul.replaceChildren();
+  if (!state.students.length) {
+    ul.append(el("li", { class: "empty-note" }, "No students yet. Type a name above and press Add."));
+    return;
+  }
+  for (const s of state.students) {
+    const meta = s.homework_count
+      ? `${s.homework_count} homework${s.homework_count > 1 ? "s" : ""} · last ${fmtDate(s.last_homework)}`
+      : "no homework yet";
+    ul.append(el("li", {},
+      el("div", { class: "sname" }, s.name, el("div", { class: "smeta" }, meta)),
+      el("button", { class: "btn small-btn", onclick: () => { selectStudent(s.id); $("studentsDlg").close(); } },
+        state.studentId === s.id ? "Selected" : "Select"),
+      el("button", { class: "btn small-btn", onclick: () => showHistory(s) }, "History"),
+      el("button", { class: "btn small-btn", onclick: () => renameStudent(s) }, "Rename"),
+      el("button", { class: "btn small-btn danger", onclick: () => deleteStudent(s) }, "Delete")));
+  }
+}
+
+async function addStudent(e) {
+  e.preventDefault();
+  const name = $("newStudent").value.trim();
+  if (!name) return;
+  try {
+    const s = await api("POST", "/api/students", { name });
+    $("newStudent").value = "";
+    studentsError("");
+    await loadStudents();
+    if (!state.studentId) await selectStudent(s.id);   // first student: select it right away
+    showStudentList();
+  } catch (err) { studentsError(err.message); }
+}
+
+async function renameStudent(s) {
+  const name = (prompt("New name:", s.name) || "").trim();
+  if (!name || name === s.name) return;
+  try {
+    await api("PUT", `/api/students/${s.id}`, { name });
+    studentsError("");
+    await loadStudents();
+    showStudentList();
+    renderBasket();
+  } catch (err) { studentsError(err.message); }
+}
+
+async function deleteStudent(s) {
+  const n = s.homework_count;
+  if (!confirm(`Delete ${s.name}${n ? ` and the history of ${n} homework${n > 1 ? "s" : ""}` : ""}?\n` +
+               "This cannot be undone. Exported PDF files are not deleted.")) return;
+  try {
+    await api("DELETE", `/api/students/${s.id}`);
+    await loadStudents();
+    await loadGiven();
+    showStudentList();
+  } catch (err) { studentsError(err.message); }
+}
+
+async function showHistory(s) {
+  $("studentsTitle").textContent = `Homework given to ${s.name}`;
+  $("studentsMain").hidden = true;
+  $("historyView").hidden = false;
+  const ul = $("historyList");
+  ul.replaceChildren(el("li", { class: "empty-note" }, "Loading…"));
+  let history;
+  try {
+    history = (await api("GET", `/api/students/${s.id}/history`)).history;
+  } catch (err) {
+    ul.replaceChildren(el("li", { class: "empty-note" }, err.message));
+    return;
+  }
+  ul.replaceChildren();
+  if (!history.length) {
+    ul.append(el("li", { class: "empty-note" }, "No homework yet."));
+    return;
+  }
+  for (const h of history) {
+    const time = h.created.split("T")[1] ? h.created.split("T")[1].slice(0, 5) : "";
+    ul.append(el("li", {},
+      el("div", { class: "hmain" },
+        el("div", { class: "htitle" }, `${fmtDate(h.created)} ${time}`, h.title ? ` — ${h.title}` : ""),
+        el("div", { class: "hitems" }, h.items.map((it, i) => `${i + 1}. ${it.exam} ${it.label}`).join("  ·  ")),
+        h.file ? el("div", { class: "hfile" }, h.file) : null),
+      el("button", { class: "btn small-btn danger", title: "Remove this homework from the history",
+        onclick: async () => {
+          if (!confirm(`Remove the homework of ${fmtDate(h.created)} from ${s.name}'s history?\n` +
+                       "Its exercises will no longer be marked as given. The PDF file is not deleted.")) return;
+          try {
+            await api("DELETE", `/api/assignments/${h.id}`);
+            await Promise.all([loadStudents(), s.id === state.studentId ? loadGiven() : null]);
+            const fresh = state.students.find((x) => x.id === s.id);
+            showHistory(fresh || s);
+          } catch (err) { toast(err.message, 4000); }
+        } }, "Delete")));
+  }
+}
+
 // ---------------------------------------------------------------- wiring
 function wire() {
+  $("studentSelect").addEventListener("change", (e) => selectStudent(Number(e.target.value) || null));
+  $("manageStudents").addEventListener("click", openStudents);
+  $("studentsClose").addEventListener("click", () => $("studentsDlg").close());
+  $("addStudentForm").addEventListener("submit", addStudent);
+  $("historyBack").addEventListener("click", showStudentList);
+
   $("filter").addEventListener("input", renderLibrary);
   $("refresh").addEventListener("click", loadLibrary);
   $("editToggle").addEventListener("click", () => setEditing(!state.editing));
@@ -621,7 +832,9 @@ async function init() {
   wire();
   renderBasket();
   try { state.settings = await api("GET", "/api/settings"); } catch { /* shown by loadLibrary */ }
+  await loadStudents();
   await loadLibrary();
+  await loadGiven();
 }
 
 init();

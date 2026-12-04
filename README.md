@@ -19,7 +19,12 @@ Requires Python 3.11+ (tick "Add python.exe to PATH" when installing).
 2. Click an exam on the left. Each exercise has a box. Click a box to add it
    to the homework list on the right; click again to remove it.
    Exercises from several exams can be mixed.
-3. **Create PDF…** puts the list into one A4 PDF (optional title on top),
+3. **For** (above the homework list): choose the student. *Students…* adds,
+   renames or deletes students and shows each one's homework history.
+   With a student chosen, exercises they already received are shaded gray
+   ("Given 04.12.2026") and the exam list shows how many (✓3). Deleting a
+   homework from the history removes its gray marks.
+4. **Create PDF…** (needs a student) puts the list into one A4 PDF (optional title on top),
    as *Exercițiul 1, 2, …* in the list's order, then opens it. Exercises are
    never split across two pages, and stay sharp at any zoom.
 
@@ -45,6 +50,7 @@ to the emptiest pixel row so no descenders are clipped.
 app/splitter.py   automatic split (PDF -> exercise boxes)
 app/render.py     page previews, thumbnails and the homework PDF
 app/library.py    exams folder scan + SQLite storage (data/app.db)
+app/students.py   students and the homework given to each
 app/server.py     local HTTP API (127.0.0.1 only)
 app/static/       browser UI
 tests/            regression tests on the sample exams
