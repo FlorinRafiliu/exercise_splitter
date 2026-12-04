@@ -9,6 +9,11 @@ Double-click **Start.bat**. The first start installs what it needs (about a
 minute); after that the app opens in the browser at http://127.0.0.1:8765.
 Keep the black window open while using the app.
 
+The first start also adds **Bac Exercise Splitter** to the Start menu
+(right-click it there to *Pin to Start* or *Pin to taskbar*). If you move the
+project folder, the shortcut is updated on the next start; if you delete the
+shortcut, it is not created again.
+
 Requires Python 3.11+ (tick "Add python.exe to PATH" when installing).
 
 ## Use

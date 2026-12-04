@@ -15,5 +15,9 @@ if not exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 )
 
+rem Start-menu shortcut: created on first start, kept up to date if this folder moves.
+rem A failure here must never stop the app, so errors are ignored.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install_shortcut.ps1" -ProjectDir "%~dp0." 2>nul
+
 ".venv\Scripts\python.exe" -m app %*
 if errorlevel 1 pause
