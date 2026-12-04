@@ -93,7 +93,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dot.ok { background: var(--ok); } .dot.check { background: var(--check); }
 .dot.edited { background: var(--edited); } .dot.new { background: var(--new); }
 .exam-list { overflow: auto; flex: 1; padding: 0 6px 12px; }
-.folder { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); padding: 10px 8px 4px; }
+.tree-folder {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  border: 0; background: none; padding: 6px 8px; border-radius: 6px; font-weight: 600;
+}
+.tree-folder:hover { background: var(--bg); }
+.tree-folder .caret { width: 10px; color: var(--muted); font-size: 11px; flex: none; }
+.tree-folder .folder-icon { font-size: 13px; flex: none; }
+.tree-folder .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-count { font-size: 11px; font-weight: 500; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0 6px; }
 .exam-item {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
   border: 0; background: none; padding: 7px 8px; border-radius: 6px;

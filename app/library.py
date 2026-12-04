@@ -30,15 +30,22 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 CREATE TABLE IF NOT EXISTS exams (
     id          INTEGER PRIMARY KEY,
-    rel_path    TEXT UNIQUE NOT NULL,
+    root        TEXT NOT NULL,          -- exams folder the file belongs to
+    rel_path    TEXT NOT NULL,          -- path inside that folder, with "/"
     mtime       REAL,
     size        INTEGER,
     auto_json   TEXT,
     split_json  TEXT,
     edited      INTEGER NOT NULL DEFAULT 0,
-    rev         INTEGER NOT NULL DEFAULT 0
+    rev         INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(root, rel_path)
 );
 """
+
+
+def root_key(path: Path | str) -> str:
+    """Normalised absolute folder path, used to tell exam folders apart."""
+    return os.path.normcase(str(Path(path).resolve()))
 
 
 def display_name(rel_path: str) -> dict:
@@ -65,10 +72,25 @@ class Library:
         self._db.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         with self._lock:
+            self._migrate()
             self._db.executescript(SCHEMA)
             self._db.commit()
         if not self.get_setting("library_dir"):
             self.set_setting("library_dir", str(default_library))
+
+    def _migrate(self) -> None:
+        """Older databases keyed exams by relative path only; attach them to the current folder."""
+        cols = [r[1] for r in self._db.execute("PRAGMA table_info(exams)")]
+        if not cols or "root" in cols:
+            return
+        row = self._db.execute("SELECT value FROM settings WHERE key='library_dir'").fetchone()
+        root = root_key(row[0]) if row else ""
+        self._db.executescript("ALTER TABLE exams RENAME TO exams_old;" + SCHEMA)
+        self._db.execute(
+            "INSERT INTO exams(id, root, rel_path, mtime, size, auto_json, split_json, edited, rev) "
+            "SELECT id, ?, rel_path, mtime, size, auto_json, split_json, edited, rev FROM exams_old", (root,))
+        self._db.execute("DROP TABLE exams_old")
+        self._db.commit()
 
     # ---------- settings ----------
     def get_setting(self, key: str, default: str | None = None) -> str | None:
@@ -98,12 +120,13 @@ class Library:
                 for fn in sorted(filenames):
                     if Path(fn).suffix.lower() in SUPPORTED:
                         found.append(Path(dirpath, fn).relative_to(root).as_posix())
+        key = root_key(root)
         with self._lock:
             for rel in found:
-                self._db.execute("INSERT OR IGNORE INTO exams(rel_path) VALUES(?)", (rel,))
+                self._db.execute("INSERT OR IGNORE INTO exams(root, rel_path) VALUES(?, ?)", (key, rel))
             self._db.commit()
             rows = {r["rel_path"]: r for r in self._db.execute(
-                "SELECT id, rel_path, split_json, edited FROM exams")}
+                "SELECT id, rel_path, split_json, edited FROM exams WHERE root=?", (key,))}
         out = []
         for rel in found:
             r = rows[rel]
@@ -118,10 +141,11 @@ class Library:
 
     def path_of(self, exam_id: int) -> Path:
         with self._lock:
-            row = self._db.execute("SELECT rel_path FROM exams WHERE id=?", (exam_id,)).fetchone()
+            row = self._db.execute("SELECT root, rel_path FROM exams WHERE id=?", (exam_id,)).fetchone()
         if not row:
             raise KeyError(exam_id)
-        root = self.root.resolve()
+        # An exam stays usable (e.g. in the homework list) after switching folders.
+        root = Path(row["root"]).resolve()
         path = (root / row["rel_path"]).resolve()
         if root not in path.parents or not path.is_file():
             raise KeyError(exam_id)

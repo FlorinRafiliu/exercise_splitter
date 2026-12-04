@@ -126,18 +126,80 @@ function renderLibrary() {
       state.exams.length ? "No exam matches the filter." : "No PDF files in this folder."));
     return;
   }
-  let folder = null;
-  for (const x of shown) {
-    if (x.folder !== folder) {
-      folder = x.folder;
-      if (folder) nav.append(el("div", { class: "folder" }, folder));
+  // While filtering, every folder with a match is shown open.
+  nav.append(renderTreeNode(buildTree(shown), 0, Boolean(q)));
+}
+
+// ---- folder tree
+// node = { name, path, exams: [], folders: Map<name, node>, count }
+function buildTree(exams) {
+  const root = { name: "", path: "", exams: [], folders: new Map(), count: 0 };
+  for (const x of exams) {
+    let node = root;
+    node.count++;
+    if (x.folder) {
+      for (const part of x.folder.split("/")) {
+        const path = node.path ? `${node.path}/${part}` : part;
+        if (!node.folders.has(part)) node.folders.set(part, { name: part, path, exams: [], folders: new Map(), count: 0 });
+        node = node.folders.get(part);
+        node.count++;
+      }
     }
+    node.exams.push(x);
+  }
+  return root;
+}
+
+const INDENT = 14; // px per level
+
+function renderTreeNode(node, depth, forceOpen) {
+  const frag = document.createDocumentFragment();
+  // Files of this folder first, then its sub-folders.
+  const exams = [...node.exams].sort((a, b) => a.rel_path.localeCompare(b.rel_path, undefined, { numeric: true }));
+  for (const x of exams) {
     const cur = state.exam && state.exam.id === x.id;
-    nav.append(el("button", {
+    frag.append(el("button", {
       class: "exam-item" + (cur ? " current" : ""), title: x.rel_path,
+      style: `padding-left: ${8 + depth * INDENT + 16}px`,
       onclick: () => openExam(x.id),
     }, el("i", { class: "dot " + x.status }), el("span", { class: "name" }, x.title)));
   }
+  const folders = [...node.folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const f of folders) {
+    const open = forceOpen || isFolderOpen(f.path);
+    frag.append(el("button", {
+      class: "tree-folder", title: f.path, "aria-expanded": String(open),
+      style: `padding-left: ${8 + depth * INDENT}px`,
+      onclick: () => { setFolderOpen(f.path, !open); renderLibrary(); },
+    }, el("span", { class: "caret" }, open ? "▾" : "▸"),
+       el("span", { class: "folder-icon", "aria-hidden": "true" }, "📁"),
+       el("span", { class: "name" }, f.name),
+       el("span", { class: "folder-count" }, String(f.count))));
+    if (open) {
+      const kids = el("div", { class: "tree-children", role: "group" });
+      kids.append(renderTreeNode(f, depth + 1, forceOpen));
+      frag.append(kids);
+    }
+  }
+  return frag;
+}
+
+// Which folders are open is remembered in this browser.
+function loadOpenFolders() {
+  try { return new Set(JSON.parse(localStorage.getItem("bac.openFolders") || "[]")); } catch { return new Set(); }
+}
+const openFolders = loadOpenFolders();
+function isFolderOpen(path) { return openFolders.has(path); }
+function setFolderOpen(path, open) {
+  if (open) openFolders.add(path); else openFolders.delete(path);
+  try { localStorage.setItem("bac.openFolders", JSON.stringify([...openFolders])); } catch { /* private mode */ }
+}
+// Open every folder on the way to an exam (e.g. when it is opened from the homework list).
+function revealExam(id) {
+  const x = state.exams.find((e) => e.id === id);
+  if (!x || !x.folder) return;
+  const parts = x.folder.split("/");
+  for (let i = 1; i <= parts.length; i++) setFolderOpen(parts.slice(0, i).join("/"), true);
 }
 
 // ---------------------------------------------------------------- exam view
@@ -155,6 +217,7 @@ async function openExam(id, scrollToLabel) {
     // its status may have changed from "new"
     const row = state.exams.find((x) => x.id === id);
     if (row) row.status = exam.edited ? "edited" : exam.needs_check ? "check" : "ok";
+    revealExam(id);
     renderLibrary();
   } catch (e) {
     $("examTitle").textContent = "Could not open this exam";

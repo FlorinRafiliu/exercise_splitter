@@ -14,7 +14,8 @@ Requires Python 3.11+ (tick "Add python.exe to PATH" when installing).
 ## Use
 
 1. **Exams folder** (top right, *Change*): the folder with your exam PDFs.
-   Sub-folders are included.
+   Sub-folders are shown as a tree on the left (click a folder to open or
+   close it); the filter box searches all of them.
 2. Click an exam on the left. Each exercise has a box. Click a box to add it
    to the homework list on the right; click again to remove it.
    Exercises from several exams can be mixed.
